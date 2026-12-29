@@ -1,0 +1,45 @@
+name: Aylik Ilac Katalogu Guncelleme
+
+on:
+  schedule:
+    - cron: "0 3 1 * *"   # her ayin 1'i, 06:00 (Turkiye saati)
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  guncelle:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: TITCK listesini indir
+        run: python3 tools/fetch_titck.py ruhsatli.xlsx
+
+      - name: Katalogu olustur
+        run: python3 tools/build_catalog.py ruhsatli.xlsx yeni.json
+
+      - name: Kontrol et (eksik liste yayinlanmasin)
+        run: |
+          python3 - <<'PY'
+          import json, sys
+          items = json.load(open("yeni.json", encoding="utf-8"))
+          print(len(items), "ilac")
+          if len(items) < 15000:
+              sys.exit("Liste beklenenden kucuk; yayinlanmadi.")
+          PY
+          mv yeni.json ilaclar_v2.json
+          rm -f ruhsatli.xlsx
+
+      - name: Degisiklik varsa kaydet
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add ilaclar_v2.json
+          git diff --cached --quiet || git commit -m "Ilac katalogu guncellendi ($(date +%Y-%m-%d))"
+          git push
